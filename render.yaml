@@ -1,0 +1,39 @@
+# Render Blueprint: creates the web service and a Postgres database in one step.
+# Fill in the values marked sync: false in the Render dashboard when prompted.
+databases:
+  - name: activeverse-db
+    plan: free
+    databaseName: activeverse
+    user: activeverse
+
+services:
+  - type: web
+    name: activeverse
+    runtime: node
+    plan: free
+    buildCommand: npm ci --omit=dev
+    startCommand: node server.js
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: DATABASE_URL
+        fromDatabase:
+          name: activeverse-db
+          property: connectionString
+      - key: DATABASE_SSL
+        value: "1"
+      - key: TRUST_PROXY
+        value: "1"
+      - key: DEMO_TOOLS
+        value: "0"
+      - key: APP_URL
+        sync: false          # e.g. https://activeverse.onrender.com (or your own domain)
+      - key: RESEND_API_KEY
+        sync: false          # from resend.com
+      - key: MAIL_FROM
+        sync: false          # e.g. Activeverse <hello@yourdomain.com>
+      - key: XAI_API_KEY
+        sync: false          # optional: live Sensei

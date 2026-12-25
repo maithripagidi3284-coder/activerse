@@ -1,0 +1,22 @@
+{
+  "name": "activeverse-fitness-prototype",
+  "version": "4.0.0",
+  "private": true,
+  "description": "Activeverse: beginner fitness app with accounts, server-side progress, video lessons, streaks and character levels.",
+  "scripts": {
+    "start": "node server.js",
+    "test:unit": "node scripts/progress.test.js",
+    "test:api": "node scripts/smoke-test.js",
+    "test:ui": "node scripts/ui-test.js",
+    "test": "node scripts/progress.test.js && node scripts/smoke-test.js && node scripts/ui-test.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "jsdom": "^24.1.3"
+  },
+  "dependencies": {
+    "pg": "^8.23.1"
+  }
+}
