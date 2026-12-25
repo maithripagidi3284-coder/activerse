@@ -97,13 +97,13 @@ function bootPage(base, pathWithQuery = '/') {
   check('home greets the user by first name', text('#homeGreeting').includes('Maya'), text('#homeGreeting'));
   check('a new account starts at streak 0', text('#topStreakNum') === '0');
   check('the banner invites the first session', text('#statusBanner').includes('Start your streak today'));
-  check('today\'s mission is lesson 1', text('#missionCard').includes('Full body, no equipment'));
+  check('today\'s mission is lesson 1', text('#missionCard').includes('Lesson 1'));
   check('lesson 2 is locked at the start', $$('#lessonList .lesson[disabled]').length === 4);
   check('an unconfirmed email shows the confirm banner', !$('#verifyBanner').hidden);
 
   // ---- Lesson flow ----
   click($('#lessonList .lesson:not([disabled])'));
-  check('lesson opens the privacy-enhanced YouTube player', $('#lessonFrame').src.startsWith('https://www.youtube-nocookie.com/embed/Svd9EcxsNy8'));
+  check('lesson opens the privacy-enhanced YouTube player', $('#lessonFrame').src.startsWith('https://www.youtube-nocookie.com/embed/cbKkB3POqaY'));
   click($('#lessonDone'));
   await until(() => text('#topStreakNum') === '1');
   check('finishing lesson 1 starts the streak at 1', text('#topStreakNum') === '1');
@@ -165,6 +165,52 @@ function bootPage(base, pathWithQuery = '/') {
   check('home shows Level 1 Trailblazer after the level-up', text('#homeLevelName') === 'Trailblazer');
   check('the ladder unlocks level 1', $$('#ladder .rung.locked').length === 4);
 
+  // ---- New: Gym tab, food log, achievements and sharing ----
+  check('the bottom bar has six tabs, including Gym', $$('.tabbar [data-go]').length === 6 && $('.tabbar [data-go="gym"]') !== null);
+  click($('.tabbar [data-go="gym"]'));
+  check('Gym tab opens with a find-gyms button', $('.screen.active').dataset.screen === 'gym' && $('#findGyms') !== null);
+  click($('#findGyms'));
+  await until(() => $('#toast').textContent.includes('Location'));
+  check('finding gyms without location access explains what to do', $('#toast').textContent.includes('Location'), $('#toast').textContent);
+
+  click($('.tabbar [data-go="refuel"]'));
+  await until(() => !$('#consentBox').hidden || !$('#nutritionBox').hidden);
+  check('the food log asks for consent first', !$('#consentBox').hidden && $('#nutritionBox').hidden);
+  $('#consentCheck').checked = true;
+  click($('#consentOn'));
+  await until(() => !$('#nutritionBox').hidden);
+  check('turning on the food log shows the meal form', !$('#nutritionBox').hidden);
+  click($('#mealChoices [data-meal="lunch"]'));
+  type($('#foodSelect'), 'dal');
+  click($('#addMeal'));
+  await until(() => $('#todayMeals').textContent.includes('Dal'));
+  check('a meal is added to today\'s log', $('#todayMeals').textContent.includes('Dal'));
+  check('calorie totals are hidden by default', $('#totalLine').textContent.includes('hidden'));
+
+  click($('#openProfile'));
+  click($('[data-setting="showCalories"]'));
+  await until(() => $('[data-setting="showCalories"]').getAttribute('aria-checked') === 'true');
+  check('the calorie setting turns totals on', $('[data-setting="showCalories"]').getAttribute('aria-checked') === 'true');
+  click($('#profileSheet [data-close]'));
+  await until(() => $('#totalLine').textContent.includes('kcal'));
+  check('totals appear once the setting is on', $('#totalLine').textContent.includes('kcal'), $('#totalLine').textContent);
+
+  click($('#detailSave'));
+  check('saving details asks for consent first', $('#detailError').textContent.includes('agree'));
+
+  // Stores near a food card: without location, the user is told why.
+  click($('[data-store]'));
+  await until(() => $('#toast').textContent.includes('Location'), 2500);
+  check('the stores search explains that location is off', $('#toast').textContent.includes('Location'), $('#toast').textContent);
+
+  click($('.tabbar [data-go="hero"]'));
+  await until(() => $('#achievementList').textContent.length > 0);
+  check('the Hero tab lists earned achievements', $('#achievementList').textContent.includes('First'));
+  click($('[data-share-ach]'));
+  check('Share opens the share sheet with the achievement caption', $('#shareSheet').classList.contains('show') && $('#shareCaption').textContent.length > 10);
+  key('Escape');
+  check('the share sheet closes', !$('#shareSheet').classList.contains('show'));
+
   // ---- Log out ----
   click($('#openProfile'));
   click($('#logoutBtn'));
@@ -194,6 +240,7 @@ function bootPage(base, pathWithQuery = '/') {
   check('level 1 survives log-out and log-in', text('#homeLevelName') === 'Trailblazer', text('#homeLevelName'));
   check('the 45-day streak survives log-out and log-in', text('#topStreakNum') === '45', text('#topStreakNum'));
   check('the friend is still in the Circle after logging in again', (click($('.tabbar [data-go="circle"]')), $('#friendList').textContent.includes('Ben')));
+  await wait(300); // let the friends' feed finish loading before the window closes
   p.dom.window.close();
 
   // ---- The emailed reset link opens the choose-a-password page ----

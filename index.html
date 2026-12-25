@@ -307,6 +307,13 @@
     .add-row input { min-height: 52px; padding: 0 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--bg); font-size: 16px; text-transform: uppercase; letter-spacing: .12em; }
     .add-row input:focus { outline: none; border-color: var(--cyan); }
     .kudos-btn:disabled { opacity: .6; cursor: default; }
+    .check { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; color: var(--muted); margin: 10px 0; }
+    .check input { width: 22px; height: 22px; margin-top: 1px; flex: none; accent-color: var(--cyan); }
+    .field select, .field textarea { min-height: 52px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--bg); font-size: 16px; width: 100%; }
+    .field textarea { min-height: 140px; resize: vertical; }
+    .plan-item { color: var(--text); }
+    .tabbar { grid-template-columns: repeat(6, 1fr); }
+    .food-card-actions { margin-top: 6px; }
     @media (max-width: 360px) {
       .hero-card { grid-template-columns: 108px 1fr; }
       .timer { font-size: 54px; }
@@ -474,6 +481,12 @@
       </div>
 
       <div class="section card">
+        <div class="section-head" style="margin-bottom:6px"><h2 style="font-size:16px">My achievements</h2></div>
+        <p class="tiny" style="margin-bottom:10px">Share a win to encourage yourself and your friends. Nothing is shared unless you tap Share.</p>
+        <div id="achievementList"></div>
+      </div>
+
+      <div class="section card">
         <h3 style="font-size:16px">How your streak works</h3>
         <div class="rules" style="margin-top:12px">
           <div class="rule"><b>🔥</b><span>Log at least one session a day to grow your streak.</span></div>
@@ -514,6 +527,11 @@
         <div class="section-head"><h2>Kudos for you</h2></div>
         <div class="card" id="kudosList"></div>
       </div>
+    
+      <div class="section">
+        <div class="section-head"><h2>Friends' wins</h2></div>
+        <div class="card" id="feedList"></div>
+      </div>
     </section>
 
     <section class="screen" data-screen="refuel" aria-label="Refuel">
@@ -534,7 +552,49 @@
       <div class="section">
         <button class="btn btn-secondary btn-block" id="surpriseFood" type="button">🎲 Surprise me</button>
       </div>
+      <div class="section card" id="nutritionCard">
+        <h3 style="font-size:16px">My food log and doctor's plan</h3>
+        <div id="consentBox">
+          <p class="lead" style="font-size:15px;margin:6px 0 10px">Log what you eat and upload your doctor's plan, if you want to. Only you and Sensei can see it. You can turn this off and delete everything at any time.</p>
+          <label class="check"><input type="checkbox" id="consentCheck"> I agree that Activeverse stores my food log and the plan I upload, so it can show my progress and answer my questions.</label>
+          <button class="btn btn-primary btn-block" id="consentOn" type="button">Turn on</button>
+        </div>
+        <div id="nutritionBox" hidden>
+          <div class="section-head" style="margin-top:6px"><h2 style="font-size:15px">Log a meal</h2></div>
+          <div class="filters" id="mealChoices" role="group" aria-label="Meal"></div>
+          <div class="field" style="margin-top:12px"><span>What did you eat?</span><select id="foodSelect"></select></div>
+          <div class="field"><span>How much?</span><select id="servings"><option value="0.5">Half a serving</option><option value="1" selected>1 serving</option><option value="2">2 servings</option><option value="3">3 servings</option></select></div>
+          <button class="btn btn-primary btn-block" id="addMeal" type="button">Add to today's log</button>
+          <div id="todayMeals" style="margin-top:12px"></div>
+          <p class="tiny" id="totalLine" style="margin-top:8px"></p>
+
+          <div class="section-head" style="margin-top:18px"><h2 style="font-size:15px">My doctor's plan</h2></div>
+          <div id="planEmpty">
+            <label class="field"><span>Paste your plan here, one item per line</span><textarea id="planText" maxlength="4000" placeholder="For example:&#10;Breakfast: oats with fruit&#10;Lunch: dal, rice and vegetables"></textarea></label>
+            <label class="check"><input type="checkbox" id="planConsent"> I confirm this plan came from my doctor or dietitian, and I agree to save it.</label>
+            <button class="btn btn-secondary btn-block" id="planSave" type="button">Save my plan</button>
+          </div>
+          <div id="planBox" hidden>
+            <p class="tiny">Shown exactly as you uploaded it. Tick each item you did today.</p>
+            <div id="planChecklist" style="margin-top:8px"></div>
+            <button class="btn btn-ghost btn-block" id="planRemove" type="button" style="margin-top:10px">Remove my plan</button>
+          </div>
+          <button class="link-btn" id="nutritionOff" type="button" style="margin-top:14px">Turn off and delete my food data</button>
+        </div>
+      </div>
       <p class="tiny section">These are general ideas, not medical or diet advice. Avoid anything you're allergic to. Speak to a doctor or dietitian for personal advice.</p>
+    </section>
+
+    <!-- GYM -->
+    <section class="screen" data-screen="gym" aria-label="Find my gym">
+      <div class="eyebrow">Find my gym</div>
+      <h1 class="title">Gyms near you</h1>
+      <p class="lead">Find a gym close to home. Your location is used only for this search and is not saved.</p>
+      <div class="section card">
+        <button class="btn btn-primary btn-block" id="findGyms" type="button">📍 Find gyms near me</button>
+        <p class="tiny" style="margin-top:10px">Your phone will ask for permission first. If you say no, the rest of the app still works.</p>
+      </div>
+      <div class="section" id="gymResults"></div>
     </section>
 
     <!-- Tab bar -->
@@ -550,6 +610,9 @@
       </button>
       <button data-go="circle" type="button">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16.5 14.5c2.4.2 4.2 1.8 4.6 4.5"/></svg>Circle
+      </button>
+      <button data-go="gym" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/></svg>Gym
       </button>
       <button data-go="refuel" type="button">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16a8 8 0 0 1-16 0z"/><path d="M9 8c0-1.5 1-2 1-3.5M13 8c0-1.5 1-2 1-3.5"/></svg>Refuel
@@ -567,7 +630,8 @@
       <div class="card" style="padding:0;overflow:hidden;margin-top:12px;aspect-ratio:16/9;background:#000">
         <iframe id="lessonFrame" title="Lesson video" width="100%" height="100%" style="border:0;display:block;min-height:200px" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe>
       </div>
-      <p class="tiny" style="margin-top:10px">Video not loading? <a id="lessonOpen" href="#" target="_blank" rel="noopener noreferrer" style="color:var(--cyan);font-weight:700">Open it on YouTube</a>.</p>
+      <p class="tiny" style="margin-top:12px">If the video above is blank or shows an error, the video owner has turned off playing it in other apps. Watch it on YouTube instead:</p>
+      <a class="btn btn-secondary btn-block" id="lessonOpen" href="#" target="_blank" rel="noopener noreferrer" style="margin-top:8px">▶ Watch on YouTube</a>
       <div class="mission-actions">
         <button class="btn btn-primary btn-block" id="lessonDone" type="button">✓ I finished this lesson</button>
         <button class="btn btn-secondary btn-block" id="lessonTimer" type="button">Log a session with the timer</button>
@@ -606,6 +670,7 @@
         <div class="switch-row"><div><strong>Private profile</strong><div class="tiny">Only your Circle can see your activity.</div></div><button class="switch" role="switch" aria-checked="true" data-setting="private" aria-label="Private profile"></button></div>
         <div class="switch-row"><div><strong>Quiet reminders</strong><div class="tiny">No pressure messages. Only gentle nudges.</div></div><button class="switch" role="switch" aria-checked="true" data-setting="quiet" aria-label="Quiet reminders"></button></div>
         <div class="switch-row"><div><strong>Show my activity to Circle</strong><div class="tiny">Share sessions and streak with friends.</div></div><button class="switch" role="switch" aria-checked="false" data-setting="share" aria-label="Show activity to Circle"></button></div>
+        <div class="switch-row"><div><strong>Show calorie totals</strong><div class="tiny">Off by default. Totals appear in your food log when on.</div></div><button class="switch" role="switch" aria-checked="false" data-setting="showCalories" aria-label="Show calorie totals"></button></div>
       </div>
       <details>
         <summary>What is the rest-day shield?</summary>
@@ -615,6 +680,17 @@
         <summary>Is this medical advice?</summary>
         <p>No. Activeverse is a training guide for beginners. Speak to a doctor before starting if you have a health condition or injury.</p>
       </details>
+      <div class="section card">
+        <h3 style="font-size:15px;margin-bottom:6px">My details (optional)</h3>
+        <p class="tiny">Only you and Sensei can see these. They help Sensei answer your questions. You can delete them any time.</p>
+        <label class="field" style="margin-top:10px"><span>Weight (kg)</span><input id="detailWeight" type="number" min="20" max="400" step="0.1" /></label>
+        <label class="field"><span>Goal time (months)</span><input id="detailGoal" type="number" min="1" max="60" step="1" /></label>
+        <label class="field"><span>Workout hours per week</span><input id="detailHours" type="number" min="0" max="40" step="0.5" /></label>
+        <label class="check"><input type="checkbox" id="detailConsent"> I agree these details can be stored to help answer my questions.</label>
+        <div class="btn-row"><button class="btn btn-primary" id="detailSave" type="button">Save</button><button class="btn btn-ghost" id="detailDelete" type="button">Delete</button></div>
+        <p class="auth-error" id="detailError" role="alert"></p>
+      </div>
+
       <div class="section card">
         <h3 style="font-size:15px;margin-bottom:10px">Account</h3>
         <button class="btn btn-secondary btn-block" id="logoutBtn" type="button">Log out</button>
@@ -655,6 +731,7 @@
       <h2 id="levelUpTitle">LEVEL UP!</h2>
       <p id="levelUpText"></p>
       <button class="btn btn-primary btn-block" id="levelUpClose" type="button">Awesome!</button>
+      <button class="btn btn-secondary btn-block" id="levelUpShare" type="button" style="margin-top:10px">Share my level up</button>
     </div>
   </div>
 
@@ -697,6 +774,30 @@
         <p id="resetError" class="auth-error" role="alert"></p>
         <button class="btn btn-primary btn-block" id="resetSubmit" type="submit">Save new password</button>
       </form>
+    </div>
+  </div>
+
+  <div class="backdrop" id="shareSheet" data-backdrop>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="shareTitle">
+      <div class="grabber"></div>
+      <div class="sheet-head"><h2 id="shareTitle">Share your win</h2><button class="close" data-close type="button" aria-label="Close">×</button></div>
+      <div class="card" style="padding:10px"><canvas id="shareCanvas" width="1080" height="1350" style="width:100%;height:auto;border-radius:12px;display:block"></canvas></div>
+      <p class="tiny" id="shareCaption" style="margin-top:10px"></p>
+      <div class="mission-actions">
+        <button class="btn btn-primary btn-block" id="shareNative" type="button">Share…</button>
+        <button class="btn btn-secondary btn-block" id="shareDownload" type="button">Download card</button>
+        <button class="btn btn-secondary btn-block" id="shareCopy" type="button">Copy caption</button>
+      </div>
+      <label class="check"><input type="checkbox" id="shareCircle"> Also show this in my Circle's Friends' wins</label>
+    </div>
+  </div>
+
+  <div class="backdrop" id="storesSheet" data-backdrop>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="storesTitle">
+      <div class="grabber"></div>
+      <div class="sheet-head"><h2 id="storesTitle">Stores near me</h2><button class="close" data-close type="button" aria-label="Close">×</button></div>
+      <div id="storeResults"></div>
+      <p class="tiny" style="margin-top:12px">Call the store before you go. We can't see what is on the shelf today.</p>
     </div>
   </div>
 
@@ -753,6 +854,9 @@
   let LESSONS = [];
   let FOODS = [];
   let friends = [];
+  let nutrition = null;
+  let selectedMeal = 'breakfast';
+  let shareAch = null;
   let state = null;          // the signed-in user, flattened: profile, settings, streak, level, lessons, kudos, today
   let aiConfigured = false;
 
@@ -770,6 +874,9 @@
   function afterChange(res) {
     applyMe(res.me);
     if (res.leveledUp) showLevelUp(res.leveledUp);
+    else if (res.newAchievements && res.newAchievements.length) {
+      toast('New achievement: ' + res.newAchievements[0].title + ' ✦ Share it under Hero');
+    }
     return res;
   }
 
@@ -839,6 +946,7 @@
     setText('#profileLevel', levelTitle(state.level));
     $('#demoControls').hidden = !state.demoEnabled;
     $$('.switch[data-setting]').forEach(sw => sw.setAttribute('aria-checked', String(!!state.settings[sw.dataset.setting])));
+    renderAchievements();
   }
 
   function renderHome() {
@@ -914,7 +1022,7 @@
     const active = $('#foodFilters [aria-pressed="true"]').dataset.filter;
     const list = FOODS.filter(f => active === 'all' || f.cats.includes(active));
     setText('#foodCount', list.length + (list.length === 1 ? ' idea' : ' ideas'));
-    $('#foodList').innerHTML = list.map(f => `<article class="food"><div class="emo" aria-hidden="true">${f.emo}</div><div><h3>${esc(f.name)}</h3><p>${esc(f.desc)}</p><div class="tags">${f.cats.map(c => `<span>${CAT_LABEL[c]}</span>`).join('')}</div></div></article>`).join('');
+    $('#foodList').innerHTML = list.map(f => `<article class="food"><div class="emo" aria-hidden="true">${f.emo}</div><div><h3>${esc(f.name)}</h3><p>${esc(f.desc)}</p><div class="tags">${f.cats.map(c => `<span>${CAT_LABEL[c]}</span>`).join('')}</div><div class="food-card-actions"><button class="link-btn" data-store="${esc(f.id)}" type="button">📍 Stores near me</button></div></div></article>`).join('');
   }
 
   function relativeDate(key) {
@@ -945,6 +1053,8 @@
   function showScreen(name) {
     if (!$(`.screen[data-screen="${name}"]`)) return;
     $$('.screen').forEach(s => s.classList.toggle('active', s.dataset.screen === name));
+    if (name === 'refuel') loadNutrition();
+    if (name === 'circle') loadFeed();
     $$('.tabbar [data-go]').forEach(b => { if (b.dataset.go === name) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' });
   }
@@ -972,7 +1082,15 @@
     toastTimer = setTimeout(() => t.classList.remove('show'), 2800);
   }
 
+  function shareLevelUp() {
+    const lv = Number($('#levelUpShare').dataset.level || 0);
+    $('#levelUp').classList.remove('show');
+    const a = (state.achievements || []).find(x => x.id === 'level-' + lv);
+    if (a) openShare(a);
+  }
+
   function showLevelUp(lv) {
+    $('#levelUpShare').dataset.level = String(lv);
     $('#levelUpHero').innerHTML = heroSVG(lv);
     setText('#levelUpTitle', 'LEVEL UP!');
     setText('#levelUpText', 'You reached ' + levelTitle(lv) + '. Your character just evolved. Keep the streak going to unlock the next one.');
@@ -1312,6 +1430,302 @@
     } catch (_) { /* demo replies still work */ }
   }
 
+  /* ================= Achievements and sharing ================= */
+  function renderAchievements() {
+    if (!state) return;
+    const list = state.achievements || [];
+    $('#achievementList').innerHTML = list.length
+      ? list.slice().reverse().map(a => `<div class="person"><div class="dot" aria-hidden="true">🏅</div><div><strong>${esc(a.title)}</strong><small>${esc(a.detail)}${a.shared ? ' · shared with Circle' : ''}</small></div><button class="kudos-btn" data-share-ach="${esc(a.id)}" type="button">Share</button></div>`).join('')
+      : '<p class="lead" style="font-size:15px">Your first achievement is one session away. Complete your first session to unlock it.</p>';
+  }
+
+  function roundedPath(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+  }
+
+  function wrapText(ctx, text, x, y, maxWidth, lineHeight) {
+    let line = '';
+    for (const word of String(text).split(' ')) {
+      const test = line + word + ' ';
+      if (ctx.measureText(test).width > maxWidth && line) { ctx.fillText(line.trim(), x, y); line = word + ' '; y += lineHeight; }
+      else line = test;
+    }
+    if (line) ctx.fillText(line.trim(), x, y);
+  }
+
+  // The card shows only the achievement, the character level and the brand. No weight, calories or health details.
+  function drawCard(a) {
+    const canvas = $('#shareCanvas');
+    const ctx = canvas && canvas.getContext ? canvas.getContext('2d') : null;
+    if (!ctx) return;
+    const g = ctx.createLinearGradient(0, 0, 1080, 1350);
+    g.addColorStop(0, '#30224e'); g.addColorStop(.52, '#1b4359'); g.addColorStop(1, '#101629');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 1080, 1350);
+    ctx.fillStyle = '#d5c9ff'; ctx.font = '900 34px Arial';
+    ctx.fillText('✦ ACTIVEVERSE', 78, 118);
+    ctx.fillStyle = '#ffffff'; ctx.font = '900 88px Arial';
+    wrapText(ctx, a.title, 78, 380, 920, 100);
+    ctx.fillStyle = '#d5deee'; ctx.font = '40px Arial';
+    wrapText(ctx, a.detail, 84, 640, 900, 56);
+    ctx.fillStyle = '#d4c7ff'; ctx.font = 'bold 30px Arial';
+    ctx.fillText(state && LEVELS[state.level] ? 'Level ' + state.level + ' · ' + LEVELS[state.level] : 'Beginner', 82, 1195);
+    ctx.fillStyle = 'rgba(255,255,255,.6)'; ctx.font = '26px Arial';
+    ctx.fillText('Small steps. Stronger story.', 82, 1250);
+  }
+
+  function captionFor(a) {
+    return a.title + ' ✦ ' + a.detail + ' Small steps. Stronger story. #Activeverse';
+  }
+
+  function openShare(a) {
+    shareAch = a;
+    drawCard(a);
+    setText('#shareCaption', captionFor(a));
+    $('#shareCircle').checked = Boolean(a.shared);
+    openSheet('shareSheet');
+  }
+
+  function downloadCard() {
+    $('#shareCanvas').toBlob((blob) => {
+      if (!blob) { toast('Could not create the card in this browser.'); return; }
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url; link.download = 'activeverse-achievement.png';
+      document.body.appendChild(link); link.click(); link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      toast('Card downloaded ✦');
+    }, 'image/png');
+  }
+
+  async function shareNative() {
+    if (!shareAch) return;
+    const text = captionFor(shareAch);
+    try {
+      const blob = await new Promise(r => $('#shareCanvas').toBlob(r, 'image/png'));
+      const file = blob ? new File([blob], 'activeverse-achievement.png', { type: 'image/png' }) : null;
+      const data = { title: 'My Activeverse achievement', text };
+      if (navigator.share && file && navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ ...data, files: [file] });
+      else if (navigator.share) await navigator.share(data);
+      else { downloadCard(); copyCaption(); }
+    } catch (e) {
+      if (e && e.name !== 'AbortError') toast('Sharing is not available here. Try Download card.');
+    }
+  }
+
+  function copyCaption() {
+    if (!shareAch) return;
+    const text = captionFor(shareAch);
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(() => toast('Caption copied ✦')).catch(() => toast('Could not copy. Select the caption and copy it.'));
+    } else toast('Could not copy here. Select the caption and copy it.');
+  }
+
+  $('#shareNative').addEventListener('click', shareNative);
+  $('#shareDownload').addEventListener('click', downloadCard);
+  $('#shareCopy').addEventListener('click', copyCaption);
+  $('#shareCircle').addEventListener('change', async () => {
+    if (!shareAch) return;
+    const on = $('#shareCircle').checked;
+    const res = await run(() => api('POST', '/api/achievements/' + encodeURIComponent(shareAch.id) + '/' + (on ? 'share' : 'unshare'), {}));
+    if (!res) { $('#shareCircle').checked = !on; return; }
+    applyMe(res.me);
+    shareAch = (state.achievements || []).find(x => x.id === shareAch.id) || shareAch;
+    toast(on ? 'Shared with your Circle ✦' : 'Removed from your Circle');
+    loadFeed();
+  });
+
+  async function loadFeed() {
+    const r = await run(() => api('GET', '/api/feed'));
+    if (!r) return;
+    $('#feedList').innerHTML = r.posts.length
+      ? r.posts.map(p => `<div class="person"><div class="dot" aria-hidden="true">🏅</div><div><strong>${esc(p.from)}</strong><small>${esc(p.title)} · ${esc(p.detail)}</small></div><span></span></div>`).join('')
+      : '<p class="lead" style="font-size:15px">Friends\' shared wins appear here.</p>';
+  }
+
+  /* ================= Nearby gyms and stores ================= */
+  function getLocation() {
+    return new Promise((resolve, reject) => {
+      if (!navigator.geolocation) { reject(new Error('Location is not available in this browser.')); return; }
+      navigator.geolocation.getCurrentPosition(
+        (pos) => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+        () => reject(new Error('Location is off. Turn it on in your phone or browser settings to search nearby.')),
+        { enableHighAccuracy: false, timeout: 12000, maximumAge: 300000 }
+      );
+    });
+  }
+
+  async function nearbySearch(kind) {
+    const loc = await getLocation();
+    return api('GET', `/api/nearby?kind=${kind}&lat=${loc.lat}&lng=${loc.lng}&radius=2000`);
+  }
+
+  function placesHtml(places, note) {
+    if (!places.length) return '<p class="lead" style="font-size:15px">Nothing found within 2 km. Try again later, or search on the map.</p>';
+    return places.map(p => `<div class="person"><div class="dot" aria-hidden="true">📍</div><div><strong>${esc(p.name)}</strong><small>${p.distanceM} m away</small></div><a class="link-btn" href="${esc(p.mapUrl)}" target="_blank" rel="noopener noreferrer">Map</a></div>`).join('') + `<p class="tiny" style="margin-top:10px">${esc(note)}</p>`;
+  }
+
+  $('#findGyms').addEventListener('click', async () => {
+    const out = $('#gymResults');
+    out.innerHTML = '<p class="lead" style="font-size:15px">Looking for gyms near you…</p>';
+    try {
+      const r = await nearbySearch('gym');
+      out.innerHTML = '<div class="card">' + placesHtml(r.places, r.note) + '</div>';
+    } catch (e) {
+      out.innerHTML = '';
+      if (e.status !== 401) toast(e.message);
+    }
+  });
+
+  async function openStores(foodId) {
+    const food = FOODS.find(f => f.id === foodId);
+    setText('#storesTitle', 'Stores that may sell ' + (food ? food.name.toLowerCase() : 'this'));
+    $('#storeResults').innerHTML = '<p class="lead" style="font-size:15px">Looking for shops near you…</p>';
+    openSheet('storesSheet');
+    try {
+      const r = await nearbySearch('store');
+      $('#storeResults').innerHTML = '<div class="card">' + placesHtml(r.places, r.note) + '</div>';
+    } catch (e) {
+      $('#storeResults').innerHTML = '';
+      closeSheet($('#storesSheet'));
+      if (e.status !== 401) toast(e.message);
+    }
+  }
+
+  /* ================= Food log, doctor's plan and details ================= */
+  const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+
+  async function loadNutrition() {
+    if (!state) return;
+    const r = await run(() => api('GET', '/api/nutrition'));
+    if (!r) return;
+    nutrition = r;
+    renderNutrition();
+  }
+
+  function renderNutrition() {
+    if (!nutrition) return;
+    const on = nutrition.consent;
+    $('#consentBox').hidden = on;
+    $('#nutritionBox').hidden = !on;
+    if (!on) return;
+
+    $('#mealChoices').innerHTML = nutrition.mealTypes.map(m => `<button type="button" data-meal="${m}" aria-pressed="${m === selectedMeal}">${cap(m)}</button>`).join('');
+    const current = $('#foodSelect').value;
+    $('#foodSelect').innerHTML = nutrition.foods.map(f => `<option value="${esc(f.id)}">${esc(f.name)} (${esc(f.serving)})</option>`).join('');
+    if (current) $('#foodSelect').value = current;
+
+    $('#todayMeals').innerHTML = nutrition.meals.length
+      ? nutrition.meals.map(m => `<div class="person"><div class="dot" aria-hidden="true">🍽</div><div><strong>${esc(m.name)} × ${m.servings}</strong><small>${cap(esc(m.meal))}${nutrition.showCalories ? ' · ' + m.kcal + ' kcal' : ''}</small></div><button class="link-btn" data-del-meal="${esc(m.id)}" type="button">Remove</button></div>`).join('')
+      : '<p class="lead" style="font-size:15px">Nothing logged today yet.</p>';
+    $('#totalLine').textContent = nutrition.showCalories
+      ? `Today's total: about ${nutrition.totalKcal} kcal (approximate).`
+      : 'Calorie totals are hidden. You can turn them on in your profile settings.';
+
+    const plan = nutrition.plan;
+    $('#planEmpty').hidden = Boolean(plan);
+    $('#planBox').hidden = !plan;
+    if (plan) {
+      $('#planChecklist').innerHTML = plan.items.map((t, i) => `<label class="check plan-item"><input type="checkbox" data-plan-item="${i}" ${plan.doneToday.includes(i) ? 'checked' : ''}> ${esc(t)}</label>`).join('');
+    }
+
+    if (nutrition.health && !$('#detailWeight').dataset.loaded) {
+      $('#detailWeight').value = nutrition.health.weightKg;
+      $('#detailGoal').value = nutrition.health.goalMonths;
+      $('#detailHours').value = nutrition.health.workoutHoursPerWeek;
+      $('#detailWeight').dataset.loaded = '1';
+    }
+  }
+
+  $('#consentOn').addEventListener('click', async () => {
+    if (!$('#consentCheck').checked) { toast('Please tick the box to agree first.'); return; }
+    const r = await run(() => api('POST', '/api/nutrition/consent', { agree: true }));
+    if (r) { toast('Food log is on ✦'); loadNutrition(); }
+  });
+
+  $('#nutritionOff').addEventListener('click', async () => {
+    if (!window.confirm('Turn off the food log and delete all your food data, your plan and your details?')) return;
+    const r = await run(() => api('POST', '/api/nutrition/consent', { agree: false }));
+    if (r) {
+      $('#consentCheck').checked = false;
+      $('#detailWeight').dataset.loaded = '';
+      toast('Your food data was deleted.');
+      loadNutrition();
+    }
+  });
+
+  $('#addMeal').addEventListener('click', async () => {
+    const foodId = $('#foodSelect').value;
+    const servings = Number($('#servings').value);
+    const r = await run(() => api('POST', '/api/meals', { foodId, meal: selectedMeal, servings }));
+    if (r) { toast('Added to today\'s log ✦'); loadNutrition(); }
+  });
+
+  $('#planSave').addEventListener('click', async () => {
+    const text = $('#planText').value.trim();
+    if (!$('#planConsent').checked) { toast('Please confirm the plan is from your doctor or dietitian.'); return; }
+    const r = await run(() => api('PUT', '/api/plan', { text, consent: true }));
+    if (r) { $('#planText').value = ''; $('#planConsent').checked = false; toast('Your plan is saved ✦'); loadNutrition(); }
+  });
+
+  $('#planRemove').addEventListener('click', async () => {
+    if (!window.confirm('Remove your plan? You can upload it again later.')) return;
+    const r = await run(() => api('DELETE', '/api/plan', {}));
+    if (r) { toast('Plan removed.'); loadNutrition(); }
+  });
+
+  $('#planChecklist').addEventListener('change', async (e) => {
+    const box = e.target.closest('[data-plan-item]');
+    if (!box) return;
+    const r = await run(() => api('POST', '/api/plan/check', { item: Number(box.dataset.planItem), done: box.checked }));
+    if (r) loadNutrition();
+  });
+
+  $('#detailSave').addEventListener('click', async () => {
+    const err = $('#detailError');
+    err.textContent = '';
+    if (!$('#detailConsent').checked) { err.textContent = 'Please tick the box to agree first.'; return; }
+    const r = await run(() => api('PUT', '/api/health', {
+      consent: true,
+      weightKg: Number($('#detailWeight').value),
+      goalMonths: Number($('#detailGoal').value),
+      workoutHoursPerWeek: Number($('#detailHours').value)
+    }));
+    if (r) { $('#detailConsent').checked = false; $('#detailWeight').dataset.loaded = ''; toast('Details saved ✦'); loadNutrition(); }
+    else err.textContent = '';
+  });
+
+  $('#detailDelete').addEventListener('click', async () => {
+    const r = await run(() => api('DELETE', '/api/health', {}));
+    if (r) {
+      ['#detailWeight', '#detailGoal', '#detailHours'].forEach(id => { $(id).value = ''; });
+      $('#detailWeight').dataset.loaded = '';
+      toast('Your details were deleted.');
+      loadNutrition();
+    }
+  });
+
+  // Click handling for the new controls (delegated, like the rest of the page).
+  document.addEventListener('click', (e) => {
+    const meal = e.target.closest('[data-meal]');
+    if (meal && meal.closest('#mealChoices')) { selectedMeal = meal.dataset.meal; renderNutrition(); return; }
+    const del = e.target.closest('[data-del-meal]');
+    if (del) {
+      run(() => api('DELETE', '/api/meals/' + encodeURIComponent(del.dataset.delMeal))).then(r => { if (r) loadNutrition(); });
+      return;
+    }
+    const store = e.target.closest('[data-store]');
+    if (store) { openStores(store.dataset.store); return; }
+    const share = e.target.closest('[data-share-ach]');
+    if (share) {
+      const a = (state.achievements || []).find(x => x.id === share.dataset.shareAch);
+      if (a) openShare(a);
+      return;
+    }
+  });
+
   /* ================= Intro ================= */
   let introTimer = null;
   let particleRaf = null;
@@ -1423,6 +1837,7 @@
   $('#lessonDone').addEventListener('click', completeLesson);
   $('#lessonTimer').addEventListener('click', () => { closeSheet($('#lessonSheet')); setTrainTab('timer'); showScreen('train'); });
   $('#levelUpClose').addEventListener('click', () => $('#levelUp').classList.remove('show'));
+  $('#levelUpShare').addEventListener('click', shareLevelUp);
 
   $('#openProfile').addEventListener('click', () => openSheet('profileSheet'));
   $('#openSensei').addEventListener('click', () => {
@@ -1448,7 +1863,7 @@
       const key = sw.dataset.setting;
       const next = !state.settings[key];
       const res = await run(() => api('PATCH', '/api/settings', { [key]: next }));
-      if (res) applyMe(res.me);
+      if (res) { applyMe(res.me); loadNutrition(); }
     });
   });
 

@@ -21,6 +21,9 @@ const auth = require('./lib/auth');
 const { LESSONS, FOODS } = require('./lib/content');
 const { createDb } = require('./lib/db');
 const { createMailer } = require('./lib/mailer');
+const { CALORIE_FOODS, MEALS, findFood } = require('./lib/food');
+const { grantNew } = require('./lib/achievements');
+const { findNearby } = require('./lib/nearby');
 
 const ROOT = __dirname;
 loadEnvFile();
@@ -110,6 +113,7 @@ function makeLimiter(max, windowMs) {
 const authLimited = makeLimiter(20, 15 * 60_000);
 const emailLimited = makeLimiter(5, 60 * 60_000);
 const chatLimited = makeLimiter(12, 60_000);
+const nearbyLimited = makeLimiter(30, 60_000);
 
 function clientIp(req) {
   if (TRUST_PROXY) {
@@ -170,6 +174,7 @@ function mePayload(user) {
     progress: {
       streak: p.streak, level: p.level, lastActive: p.lastActive, shieldWeek: p.shieldWeek,
       lessonsDone: p.lessonsDone, log: p.log,
+      achievements: p.achievements || [],
       kudosReceived: (p.kudosReceived || []).slice(0, 20),
       friendCount: (user.friends || []).length
     },
@@ -185,7 +190,8 @@ async function changeUser(req, change) {
     const today = todayFor(user);
     progress.settleStreak(user.progress, today);
     const outcome = (await change(user, today)) || {};
-    return { outcome, me: mePayload(user) };
+    const newAchievements = grantNew(user.progress, achievementContext(user), new Date());
+    return { outcome: { ...outcome, newAchievements }, me: mePayload(user) };
   });
   if (!result) throw httpError(404, 'Account not found.');
   return { ok: true, ...result.outcome, me: result.me };
@@ -254,7 +260,7 @@ async function handleChat(req, res) {
   if (!message) return send(res, 400, { error: 'Please enter a message.' });
 
   const p = user.progress;
-  const instructions = `${SENSEI_INSTRUCTIONS}\n\nCurrent app context: character level ${progress.LEVEL_NAMES[p.level]}; ${p.streak}-day streak.`;
+  const instructions = `${SENSEI_INSTRUCTIONS}\n\nCurrent app context: character level ${progress.LEVEL_NAMES[p.level]}; ${p.streak}-day streak.\n${nutritionForChat(user, todayFor(user))}`;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 45_000);
   try {
@@ -308,6 +314,64 @@ async function friendList(user) {
 
 /* ---------- API ---------- */
 
+// Facts the achievement rules need. Only counts and levels, never health details.
+function achievementContext(user) {
+  return {
+    sessions: user.progress.log.length,
+    lessons: user.progress.lessonsDone.length,
+    totalLessons: LESSONS.length,
+    streak: user.progress.streak,
+    level: user.progress.level
+  };
+}
+
+function planItems(text) {
+  return text.split(/\r?\n/)
+    .map(line => line.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, '').trim())
+    .filter(Boolean)
+    .map(line => line.slice(0, 200))
+    .slice(0, 30);
+}
+
+function nutritionView(user, today) {
+  const meals = (user.meals || []).filter(m => m.date === today);
+  const total = meals.reduce((sum, m) => sum + m.kcal, 0);
+  const plan = user.plan ? {
+    text: user.plan.text,
+    items: user.plan.items,
+    uploadedAt: user.plan.uploadedAt,
+    doneToday: (user.planChecks || {})[today] || []
+  } : null;
+  return {
+    ok: true,
+    today,
+    consent: Boolean(user.nutritionConsent),
+    showCalories: Boolean(user.settings.showCalories),
+    totalKcal: user.settings.showCalories ? total : null,
+    meals,
+    foods: CALORIE_FOODS,
+    mealTypes: MEALS,
+    plan,
+    health: user.health || null
+  };
+}
+
+// What Sensei may know about this user, from their own data only.
+function nutritionForChat(user, today) {
+  if (!user.nutritionConsent) return '';
+  const meals = (user.meals || []).filter(m => m.date === today);
+  const total = meals.reduce((sum, m) => sum + m.kcal, 0);
+  const parts = [];
+  if (meals.length) parts.push(`Today's food log: ${meals.map(m => `${m.meal}: ${m.name} x${m.servings}`).join('; ')} (about ${total} kcal in total).`);
+  else parts.push("Today's food log is empty.");
+  if (user.health) parts.push(`Details the user shared: weight ${user.health.weightKg} kg, goal in ${user.health.goalMonths} months, ${user.health.workoutHoursPerWeek} workout hours per week.`);
+  if (user.plan) {
+    const done = (user.planChecks || {})[today] || [];
+    parts.push(`The user's doctor's plan (follow it as written, never change it, and say to check with their doctor for any change): """${user.plan.text.slice(0, 3000)}""" Items done today: ${done.length} of ${user.plan.items.length}.`);
+  }
+  return parts.join('\n');
+}
+
 const LESSON_ROUTE = /^\/api\/lessons\/([A-Za-z0-9_-]{1,20})\/complete$/;
 const FRIEND_ROUTE = /^\/api\/friends\/([A-Za-z0-9-]{1,64})(\/kudos)?$/;
 
@@ -339,6 +403,7 @@ async function handleApi(req, res, pathname) {
       code: auth.newCode(), emailVerifiedAt: null, createdAt: new Date().toISOString(),
       settings: { private: true, quiet: true, share: false },
       friends: [],
+      meals: [], plan: null, planChecks: {}, health: null, nutritionConsent: false,
       progress: progress.newProgress()
     };
     const created = await db.insertUser(user);
@@ -440,7 +505,7 @@ async function handleApi(req, res, pathname) {
   if (is('/api/settings', 'PATCH')) {
     const body = await readJson(req);
     return send(res, 200, await changeUser(req, (user) => {
-      for (const key of ['private', 'quiet', 'share']) if (typeof body[key] === 'boolean') user.settings[key] = body[key];
+      for (const key of ['private', 'quiet', 'share', 'showCalories']) if (typeof body[key] === 'boolean') user.settings[key] = body[key];
     }));
   }
 
@@ -544,10 +609,143 @@ async function handleApi(req, res, pathname) {
       } else {
         throw httpError(404, 'API route not found.');
       }
+      outcome = { ...outcome, newAchievements: grantNew(p, achievementContext(user), new Date()) };
       return { outcome, me: mePayload(user) };
     });
     if (!result) throw httpError(404, 'Account not found.');
     return send(res, 200, { ok: true, ...result.outcome, me: result.me });
+  }
+
+  /* ---- Nearby gyms and shops ---- */
+
+  if (is('/api/nearby', 'GET')) {
+    const user = await needUser(req);
+    if (nearbyLimited(user.id)) throw httpError(429, 'Too many searches. Please wait a minute and try again.');
+    const q = new URL(req.url, 'http://local').searchParams;
+    const places = await findNearby({ kind: q.get('kind'), lat: Number(q.get('lat')), lng: Number(q.get('lng')), radius: Number(q.get('radius') || 2000) });
+    return send(res, 200, {
+      ok: true, places,
+      note: 'Places come from OpenStreetMap. Opening hours and stock are not checked, so call ahead.'
+    });
+  }
+
+  /* ---- Food log (totals are shown only if the user switches them on) ---- */
+
+  if (is('/api/nutrition', 'GET')) {
+    const user = await needUser(req);
+    return send(res, 200, nutritionView(user, todayFor(user)));
+  }
+
+  if (is('/api/nutrition/consent', 'POST')) {
+    const body = await readJson(req);
+    if (typeof body.agree !== 'boolean') throw httpError(400, 'Please answer yes or no.');
+    return send(res, 200, await changeUser(req, (user) => {
+      user.nutritionConsent = body.agree;
+      if (!body.agree) {
+        // Turning off also deletes the food data, as promised on the consent screen.
+        user.meals = []; user.plan = null; user.planChecks = {}; user.health = null;
+      }
+    }));
+  }
+
+  if (is('/api/meals', 'POST')) {
+    const body = await readJson(req);
+    const food = findFood(body.foodId);
+    if (!food) throw httpError(400, 'Choose a food from the list.');
+    if (!MEALS.includes(body.meal)) throw httpError(400, 'Choose breakfast, lunch, dinner or snack.');
+    const servings = Number(body.servings ?? 1);
+    if (!Number.isFinite(servings) || servings < 0.5 || servings > 10) throw httpError(400, 'Servings must be between 0.5 and 10.');
+    return send(res, 200, await changeUser(req, (user, today) => {
+      if (!user.nutritionConsent) throw httpError(403, 'Turn on the food log first, so we can save what you eat.');
+      user.meals = user.meals || [];
+      user.meals.push({ id: crypto.randomUUID(), date: today, meal: body.meal, foodId: food.id, name: food.name, servings, kcal: Math.round(food.kcal * servings), at: new Date().toISOString() });
+      user.meals = user.meals.slice(-2000);
+    }));
+  }
+
+  const mealRoute = pathname.match(/^\/api\/meals\/([A-Za-z0-9-]{1,64})$/);
+  if (mealRoute && method === 'DELETE') {
+    return send(res, 200, await changeUser(req, (user) => {
+      user.meals = (user.meals || []).filter(m => m.id !== mealRoute[1]);
+    }));
+  }
+
+  /* ---- Doctor's plan: stored exactly as uploaded, shown as a daily checklist ---- */
+
+  if (is('/api/plan', 'PUT')) {
+    const body = await readJson(req);
+    if (body.consent !== true) throw httpError(400, 'Please confirm you agree before uploading your plan.');
+    const text = typeof body.text === 'string' ? body.text.trim() : '';
+    if (text.length < 10 || text.length > 4000) throw httpError(400, 'Your plan should be 10 to 4000 characters.');
+    return send(res, 200, await changeUser(req, (user) => {
+      user.nutritionConsent = true;
+      user.plan = { text, uploadedAt: new Date().toISOString(), items: planItems(text) };
+      user.planChecks = {};
+    }));
+  }
+
+  if (is('/api/plan', 'DELETE')) {
+    return send(res, 200, await changeUser(req, (user) => { user.plan = null; user.planChecks = {}; }));
+  }
+
+  if (is('/api/plan/check', 'POST')) {
+    const body = await readJson(req);
+    const item = Number(body.item);
+    return send(res, 200, await changeUser(req, (user, today) => {
+      if (!user.plan) throw httpError(404, 'No plan uploaded yet.');
+      if (!Number.isInteger(item) || item < 0 || item >= user.plan.items.length) throw httpError(400, 'Unknown plan item.');
+      user.planChecks = user.planChecks || {};
+      const done = new Set(user.planChecks[today] || []);
+      if (body.done === false) done.delete(item); else done.add(item);
+      user.planChecks[today] = [...done];
+      // Keep the last 60 days only.
+      const days = Object.keys(user.planChecks).sort();
+      for (const old of days.slice(0, Math.max(0, days.length - 60))) delete user.planChecks[old];
+    }));
+  }
+
+  /* ---- Optional details (weight, goal, workout hours) ---- */
+
+  if (is('/api/health', 'PUT')) {
+    const body = await readJson(req);
+    if (body.consent !== true) throw httpError(400, 'Please confirm you agree before saving your details.');
+    const weightKg = Number(body.weightKg), goalMonths = Number(body.goalMonths), workoutHoursPerWeek = Number(body.workoutHoursPerWeek);
+    if (!(weightKg >= 20 && weightKg <= 400)) throw httpError(400, 'Weight must be between 20 and 400 kg.');
+    if (!(goalMonths >= 1 && goalMonths <= 60)) throw httpError(400, 'Goal must be 1 to 60 months.');
+    if (!(workoutHoursPerWeek >= 0 && workoutHoursPerWeek <= 40)) throw httpError(400, 'Workout hours must be 0 to 40 a week.');
+    return send(res, 200, await changeUser(req, (user) => {
+      user.nutritionConsent = true;
+      user.health = { weightKg, goalMonths, workoutHoursPerWeek, updatedAt: new Date().toISOString() };
+    }));
+  }
+
+  if (is('/api/health', 'DELETE')) {
+    return send(res, 200, await changeUser(req, (user) => { user.health = null; }));
+  }
+
+  /* ---- Achievements: shared only when the user chooses ---- */
+
+  const achievementRoute = pathname.match(/^\/api\/achievements\/([a-z0-9-]{1,40})\/(share|unshare)$/);
+  if (achievementRoute && method === 'POST') {
+    return send(res, 200, await changeUser(req, (user) => {
+      const a = (user.progress.achievements || []).find(x => x.id === achievementRoute[1]);
+      if (!a) throw httpError(404, 'Achievement not found.');
+      a.shared = achievementRoute[2] === 'share';
+    }));
+  }
+
+  if (is('/api/feed', 'GET')) {
+    const user = await needUser(req);
+    const posts = [];
+    for (const id of user.friends || []) {
+      const f = await db.getUserById(id);
+      if (!f) continue;
+      for (const a of (f.progress.achievements || []).filter(x => x.shared).slice(-5)) {
+        posts.push({ id: a.id, fromId: f.id, from: f.name, title: a.title, detail: a.detail, at: a.at });
+      }
+    }
+    posts.sort((x, y) => y.at.localeCompare(x.at));
+    return send(res, 200, { ok: true, posts: posts.slice(0, 30) });
   }
 
   if (is('/api/chat', 'POST')) return handleChat(req, res);

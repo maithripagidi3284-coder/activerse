@@ -51,6 +51,7 @@ function makeClient(base) {
     get: (p) => request('GET', p),
     post: (p, b = {}) => request('POST', p, b),
     patch: (p, b) => request('PATCH', p, b),
+    put: (p, b) => request('PUT', p, b),
     del: (p, b) => request('DELETE', p, b),
     clearCookie: () => { cookie = ''; },
     hasCookie: () => Boolean(cookie)

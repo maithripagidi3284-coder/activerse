@@ -161,14 +161,14 @@ const expect = (cond, msg) => { if (!cond) throw new Error(msg); };
   });
 
   await check('lessons must be completed in order', async () => {
-    const r = await a.post('/api/lessons/xCSaHRtgw1w/complete', {});
+    const r = await a.post('/api/lessons/Sou12pLJFCc/complete', {});
     expect(r.status === 409 && r.data.error.includes('previous'), 'lesson 2 opened before lesson 1');
   });
 
   await check('completing lesson 1 unlocks lesson 2 and cannot be repeated', async () => {
-    expect((await a.post('/api/lessons/Svd9EcxsNy8/complete', {})).ok, 'lesson 1 failed');
-    expect((await a.post('/api/lessons/Svd9EcxsNy8/complete', {})).status === 409, 'lesson completed twice');
-    expect((await a.post('/api/lessons/xCSaHRtgw1w/complete', {})).ok, 'lesson 2 should now unlock');
+    expect((await a.post('/api/lessons/cbKkB3POqaY/complete', {})).ok, 'lesson 1 failed');
+    expect((await a.post('/api/lessons/cbKkB3POqaY/complete', {})).status === 409, 'lesson completed twice');
+    expect((await a.post('/api/lessons/Sou12pLJFCc/complete', {})).ok, 'lesson 2 should now unlock');
   });
 
   await check('an unknown lesson is rejected', async () => {
@@ -300,6 +300,111 @@ const expect = (cond, msg) => { if (!cond) throw new Error(msg); };
     const r = spawnSync(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, NODE_ENV: 'production', DATABASE_URL: '', RESEND_API_KEY: '', APP_URL: 'http://example.com', DEMO_TOOLS: '1', PORT: String(PORT + 2), DATA_DIR: os.tmpdir() }, encoding: 'utf8', timeout: 5000 });
     expect(r.status === 1, 'production started with missing settings');
     expect(r.stderr.includes('DATABASE_URL') && r.stderr.includes('RESEND_API_KEY') && r.stderr.includes('https'), 'missing settings not explained: ' + r.stderr);
+  });
+
+  /* ---- New features: food log, plan, details, achievements, feed, nearby ---- */
+  const nut = makeClient(srv.base);
+  const nutEmail = 'nutri' + stamp + '@example.com';
+  const nutSignup = await nut.post('/api/auth/signup', { name: 'Nia', email: nutEmail, password, timezone: 'Asia/Kolkata' });
+  const nutId = nutSignup.data.me.user.id;
+
+  await check('nearby search needs sign-in and valid input', async () => {
+    const anon = makeClient(srv.base);
+    expect((await anon.get('/api/nearby?kind=gym&lat=1&lng=1')).status === 401, 'nearby open to strangers');
+    expect((await nut.get('/api/nearby?kind=cinema&lat=1&lng=1')).status === 400, 'unknown kind accepted');
+    expect((await nut.get('/api/nearby?kind=gym&lat=999&lng=1')).status === 400, 'bad latitude accepted');
+  });
+
+  await check('nearby search returns places, or a clear message when the map service is unreachable', async () => {
+    const r = await nut.get('/api/nearby?kind=gym&lat=12.9716&lng=77.5946&radius=2000');
+    expect(r.status === 200 ? Array.isArray(r.data.places) : r.status === 502 && /busy/.test(r.data.error), 'unexpected: ' + r.status);
+  });
+
+  await check('the food log is off until the user agrees', async () => {
+    expect((await nut.post('/api/meals', { foodId: 'roti', meal: 'lunch', servings: 1 })).status === 403, 'meal saved without consent');
+    expect((await nut.get('/api/nutrition')).data.consent === false, 'consent should default to off');
+  });
+
+  await check('food log: valid meals are saved, invalid ones are refused', async () => {
+    expect((await nut.post('/api/nutrition/consent', { agree: true })).ok, 'consent failed');
+    expect((await nut.post('/api/meals', { foodId: 'nope', meal: 'lunch', servings: 1 })).status === 400, 'unknown food accepted');
+    expect((await nut.post('/api/meals', { foodId: 'roti', meal: 'brunch', servings: 1 })).status === 400, 'unknown meal accepted');
+    expect((await nut.post('/api/meals', { foodId: 'roti', meal: 'lunch', servings: 11 })).status === 400, 'too many servings accepted');
+    expect((await nut.post('/api/meals', { foodId: 'rice', meal: 'lunch', servings: 2 })).ok, 'valid meal refused');
+    expect((await nut.post('/api/meals', { foodId: 'dal', meal: 'lunch', servings: 1 })).ok, 'second meal refused');
+  });
+
+  await check('calorie totals are hidden by default and shown when switched on', async () => {
+    const hidden = (await nut.get('/api/nutrition')).data;
+    expect(hidden.totalKcal === null && hidden.meals.length === 2, 'totals shown by default');
+    expect(hidden.meals.find(m => m.foodId === 'rice').kcal === 410, 'rice x2 should be 410 kcal');
+    await nut.patch('/api/settings', { showCalories: true });
+    const shown = (await nut.get('/api/nutrition')).data;
+    expect(shown.totalKcal === 590, 'total should be 410 + 180 = 590, got ' + shown.totalKcal);
+  });
+
+  await check('a meal can be removed', async () => {
+    const id = (await nut.get('/api/nutrition')).data.meals[0].id;
+    expect((await nut.del('/api/meals/' + id, {})).ok, 'delete failed');
+    expect((await nut.get('/api/nutrition')).data.meals.length === 1, 'meal not removed');
+  });
+
+  await check('doctor\'s plan: needs consent, is saved as uploaded, and ticks per day', async () => {
+    expect((await nut.put('/api/plan', { text: 'Breakfast: oats with fruit and milk', consent: false })).status === 400, 'plan saved without consent');
+    const text = 'Plan from Dr Rao:\n- Breakfast: oats with fruit\n- Lunch: dal and rice\n2. Walk 20 minutes';
+    expect((await nut.put('/api/plan', { text, consent: true })).ok, 'valid plan refused');
+    const plan = (await nut.get('/api/nutrition')).data.plan;
+    expect(plan.text === text, 'plan text was changed');
+    expect(plan.items.length === 4 && plan.items[0] === 'Plan from Dr Rao:' && plan.items[1] === 'Breakfast: oats with fruit', 'items not parsed as listed');
+    expect((await nut.post('/api/plan/check', { item: 1, done: true })).ok, 'tick failed');
+    expect((await nut.get('/api/nutrition')).data.plan.doneToday.includes(1), 'tick not saved');
+    expect((await nut.post('/api/plan/check', { item: 99, done: true })).status === 400, 'unknown item accepted');
+    expect((await nut.del('/api/plan', {})).ok, 'remove plan failed');
+    expect((await nut.get('/api/nutrition')).data.plan === null, 'plan not removed');
+  });
+
+  await check('optional details: consent and sensible ranges are required', async () => {
+    expect((await nut.put('/api/health', { weightKg: 70, goalMonths: 6, workoutHoursPerWeek: 3, consent: false })).status === 400, 'details saved without consent');
+    expect((await nut.put('/api/health', { weightKg: 5, goalMonths: 6, workoutHoursPerWeek: 3, consent: true })).status === 400, 'impossible weight accepted');
+    expect((await nut.put('/api/health', { weightKg: 70, goalMonths: 6, workoutHoursPerWeek: 3, consent: true })).ok, 'valid details refused');
+    expect((await nut.get('/api/nutrition')).data.health.weightKg === 70, 'details not saved');
+    expect((await nut.del('/api/health', {})).ok, 'details delete failed');
+  });
+
+  await check('achievements are earned, and only shared when the user chooses', async () => {
+    const r = await nut.post('/api/sessions', { minutes: 10, label: 'Standard session' });
+    expect(r.data.newAchievements.some(a => a.id === 'first-session'), 'first session not awarded');
+    const list = (await nut.get('/api/me')).data.progress.achievements;
+    expect(list.some(a => a.id === 'first-session' && a.shared === false), 'achievement should start unshared');
+    expect((await nut.post('/api/achievements/no-such-one/share', {})).status === 404, 'unknown achievement shared');
+  });
+
+  await check('a shared achievement appears for friends, and disappears when unshared', async () => {
+    const friend = makeClient(srv.base);
+    const fr = await friend.post('/api/auth/signup', { name: 'Fred', email: 'fred' + stamp + '@example.com', password, timezone: 'UTC' });
+    expect(fr.ok, 'friend signup failed');
+    expect((await nut.post('/api/friends', { code: fr.data.me.user.code })).ok, 'could not befriend');
+    expect((await nut.post('/api/achievements/first-session/share', {})).ok, 'share failed');
+    const feed = (await friend.get('/api/feed')).data.posts;
+    expect(feed.some(p => p.from === 'Nia' && p.title === 'First session done'), 'friend cannot see the shared win');
+    expect(!JSON.stringify(feed).includes('kcal') && !JSON.stringify(feed).includes('70'), 'feed leaks health details');
+    expect((await nut.post('/api/achievements/first-session/unshare', {})).ok, 'unshare failed');
+    expect(!(await friend.get('/api/feed')).data.posts.some(p => p.from === 'Nia'), 'unshared win still visible');
+  });
+
+  await check('withdrawing consent deletes all food data', async () => {
+    await nut.put('/api/plan', { text: 'Eat more vegetables daily', consent: true });
+    await nut.post('/api/meals', { foodId: 'apple', meal: 'snack', servings: 1 });
+    const r = await nut.post('/api/nutrition/consent', { agree: false });
+    expect(r.ok, 'withdraw failed');
+    const after = (await nut.get('/api/nutrition')).data;
+    expect(after.consent === false && after.plan === null && after.meals.length === 0 && after.health === null, 'food data was not deleted');
+  });
+
+  await check('Sensei context is per user: only this user\'s data is sent, and only with consent', async () => {
+    const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'server.js'), 'utf8');
+    expect(src.includes('nutritionForChat(user, todayFor(user))'), 'Sensei does not receive the user\'s own context');
+    expect(src.includes('if (!user.nutritionConsent) return'), 'Sensei context ignores consent');
   });
 
   await srv.stop();
